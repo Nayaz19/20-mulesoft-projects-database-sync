@@ -1,0 +1,382 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:os="http://www.mulesoft.org/schema/mule/os" xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
+	<http:listener-config name="HTTP_Listener_config" doc:name="HTTP Listener config" doc:id="31e58b10-cb28-4b8a-b85e-b1835baa2e9e" >
+		<http:listener-connection host="0.0.0.0" port="8081" />
+	</http:listener-config>
+	<db:config name="crm" doc:name="Database Config" doc:id="a3656e9f-3c8c-4b4a-a7fb-a7b5954ad8e2" >
+		<db:my-sql-connection host="${DB.host}" port="${DB.port}" user="${DB.user}" password="${DB.pwd}" database="${DB.Database_crm}" />
+	</db:config>
+	<db:config name="billing" doc:name="Database Config" doc:id="04427820-3fe5-410b-b9cd-cf3c37cd2e06" >
+		<db:my-sql-connection host="${DB.host}" port="${DB.port}" user="${DB.user}" password="${DB.pwd}" database="${DB.Database_billing}" />
+	</db:config>
+	<configuration-properties doc:name="Configuration properties" doc:id="3a5d5d5d-9110-4c13-be64-b8d277e3e9e5" file="properties.yaml" />
+	<!-- [STUDIO:"projects_20_2Flow"]<flow name="projects_20_2Flow" doc:id="ce9fc289-7373-4859-b928-cc6a226b19b2" >
+		<http:listener doc:name="Listener" doc:id="335a62b0-e411-451b-99eb-9d065288fba6" config-ref="HTTP_Listener_config" path="20-projects/second"/>
+		<db:select doc:name="billing" doc:id="6459131e-dc52-4ceb-a646-7f98a834477b" config-ref="billing">
+			<db:sql><![CDATA[select * from sync_tracking&#93;&#93;></db:sql>
+		</db:select>
+		<set-variable value="#[payload[0&#93;.last_sync_timestamp as String&#93;" doc:name="Set Variable" doc:id="93ce7d16-1e75-4629-a96f-e460c4e6b4a4" variableName="timeStamp"/>
+		<db:select doc:name="crm " doc:id="096c941c-3bf5-4118-94d9-923dbcbc9cf6" config-ref="crm">
+			<db:sql><![CDATA[select * from customers where "updated_at" > :timeStamp&#93;&#93;></db:sql>
+			<db:input-parameters ><![CDATA[#[timeStamp: vars.timeStamp as String&#93;&#93;&#93;></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="f3f6feb5-396e-4d10-8378-86c586c78b55" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+payload map (item) -> {
+	"email": item.email as String,
+	"fullName": item.first_name as String,
+	"phone": item.phone,
+	"last_synced": item.updated_at 
+}&#93;&#93;></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="email" ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+{
+	"item": payload.email 
+}&#93;&#93;></ee:set-variable>
+				<ee:set-variable variableName="fulll_name" ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+{
+	"item": payload.first_name
+}&#93;&#93;></ee:set-variable>
+				<ee:set-variable variableName="phone" ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+{
+	"item": payload.phone
+}&#93;&#93;></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<foreach doc:name="For Each" doc:id="3149b90d-7d81-485d-badd-371889f39f21" collection="#[payload&#93;">
+			<db:select doc:name="billing" doc:id="086d6b14-018e-4c9a-9104-c4489a398f1e" config-ref="billing">
+			<db:sql><![CDATA[select count(*) from billing_accounts where 'customer_email' =:customer_email&#93;&#93;></db:sql>
+			<db:input-parameters><![CDATA[#[customer_email: payload.email&#93;&#93;&#93;></db:input-parameters>
+		</db:select>
+			<choice doc:name="Choice" doc:id="e9ab50ad-181e-4ea0-80dd-c9910c9b853a">
+			<when expression="#[sizeOf(payload) &lt;=1&#93;">
+				<db:insert doc:name="Insert" doc:id="5a2e77d6-311c-4d49-b63a-7583e1345fc4" config-ref="billing">
+						<db:sql><![CDATA[insert into billing_accounts  VALUES ( 1, :email, :fullname, :phone, :now, 'ACTIVE' )
+
+ &#93;&#93;></db:sql>
+						<db:input-parameters><![CDATA[#[{
+	'email': vars.email.item,
+	'fullname': vars.fulll_name.item,
+	"phone": vars.phone.item,
+	"now": now()
+}&#93;&#93;&#93;></db:input-parameters>
+					</db:insert>
+					<ee:transform doc:name="Transform Message" doc:id="ca7c295b-3eb1-4cf5-8c1f-29dd8be12241">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+{
+	"res": "insert"
+}&#93;&#93;></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+					<logger level="INFO" doc:name="Logger" doc:id="0e0d9bcb-ad19-4b32-89e6-6e1c219d7e0b" message="#[payload&#93;"/>
+			</when>
+			<otherwise>
+				<ee:transform doc:name="Transform Message" doc:id="5e74fcb4-b90c-4a30-8f40-4bae3efa37c8">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+{
+	"res": "create"
+}&#93;&#93;></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</otherwise>
+		</choice>
+		</foreach>
+		<ee:transform doc:name="Transform Message" doc:id="cf065358-31d6-4915-ad13-ffbb6262a57d" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+{
+	"billing": payload
+	
+}&#93;&#93;></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</flow> [STUDIO] -->
+	<!-- [STUDIO:"projects_20_2Flow"]<flow name="projects_20_2Flow" doc:id="74665cf5-c878-4537-96d4-70703fe0937e" >
+		<http:listener doc:name="Listener" doc:id="43d0eb57-2b3a-4fcb-8749-70661273f28b" config-ref="HTTP_Listener_config" path="20-projects/second-1"/>
+		<db:select doc:name="Select" doc:id="f80bf8a9-3c10-4d55-88ba-acf9b797bec0" config-ref="billing">
+			<db:sql ><![CDATA[select last_sync_timestamp from sync_tracking;&#93;&#93;></db:sql>
+		</db:select>
+		<set-variable value="#[payload[0&#93;.last_sync_timestamp&#93;" doc:name="Set Variable" doc:id="1e65d0c9-704b-4274-a7bc-57afa7bbbeab" variableName="timeStamp"/>
+		<logger level="INFO" doc:name="Logger" doc:id="49e85343-fedf-406e-a497-d3a67ecd2568" message="#[payload&#93;" />
+		<db:select doc:name="crm" doc:id="1c62978b-32f9-4b30-9926-9b84093db877" config-ref="crm">
+			<db:sql ><![CDATA[select * from customers where updated_at > :ts
+
+&#93;&#93;></db:sql>
+			<db:input-parameters ><![CDATA[#[ts: vars.timeStamp&#93;&#93;&#93;></db:input-parameters>
+		</db:select>
+		<choice doc:name="Choice" doc:id="c47a7250-cad5-44d1-a9a6-0630e8ac420c" >
+			<when expression="#[isEmpty(payload)&#93;">
+				<ee:transform doc:name="Transform Message" doc:id="503dcc3f-f974-44b9-97b1-e77ac5431a1a" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+{
+	"message": "no records to insert"
+}&#93;&#93;></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="Logger-recors available" doc:id="85153471-cca1-400b-a43f-3535660f65f0" message="#[sizeOf(payload)&#93;" />
+				<ee:transform doc:name="Transform Message" doc:id="8bf2a823-6921-40d2-9057-ba460d454702">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+payload&#93;&#93;></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="itemPaload" ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+{
+	"item": payload
+}&#93;&#93;></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<foreach doc:name="For Each" doc:id="2f664aca-ad42-4118-908e-17f2a5853c2f">
+					<set-variable value="#[payload&#93;" doc:name="Set Variable" doc:id="52c83758-cc6c-4790-81d0-97365f39e7ca" variableName="varItem"/>
+					<db:select doc:name="Select" doc:id="a75efcd9-54ec-4fb1-8711-2d481c5f9150" config-ref="crm">
+						<db:sql><![CDATA[select count(*) from billing_accounts where customer_email = :customer_email&#93;&#93;></db:sql>
+						<db:input-parameters><![CDATA[#[customer_email: payload.email&#93;&#93;&#93;></db:input-parameters>
+					</db:select>
+					<logger level="INFO" doc:name="Logger" doc:id="2815a3fe-08d8-4242-9ea8-1fd5bf9d5149" message="#[sizeOf(payload)&#93;"/>
+					<choice doc:name="Choice" doc:id="bbb281a3-bd27-4fb0-a2dc-088f8635fb6e" >
+						<when expression="#[isEmpty(payload)&#93;">
+							<try doc:name="Try" doc:id="656389d6-bf7a-4aeb-89f9-9f6f358fe888" >
+								<db:insert doc:name="Insert" doc:id="65ae3806-1d37-4d0a-8472-1f7aac7d7891">
+									<db:sql><![CDATA[INSERT INTO billing_accounts (customer_email, full_name, phone, last_synced, status)
+VALUES (:customer_email, :full_name, :phone, :last_synced, :status )&#93;&#93;></db:sql>
+									<db:input-parameters><![CDATA[#[{
+	customer_email: vars.varItem.email,
+	full_name: vars.varItem.first_name,
+	phone: vars.varItem.phone,
+	last_synced: now(),
+	status: 'ACTIVE'		
+}&#93;&#93;&#93;></db:input-parameters>
+								</db:insert>
+							</try>
+							<ee:transform doc:name="insert" doc:id="d19ad4d0-570f-4ee2-8ca6-d434b31802a4">
+								<ee:message>
+									<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+{
+	customer_email: payload.email,
+	full_name: payload.first_name,
+	phone: payload.phone,
+	last_synced: now(),
+	status: 'ACTIVE'			
+}&#93;&#93;></ee:set-payload>
+								</ee:message>
+							</ee:transform>
+							<try doc:name="Try" doc:id="b6ff066a-3aa3-4be0-9c24-c244cd73020a" >
+								<db:insert doc:name="Insert" doc:id="fac174bb-b1b8-4e17-aaa5-de1e74321b10" config-ref="billing">
+									<db:sql ><![CDATA[INSERT INTO billing_accounts (customer_email, full_name, phone, last_synced, status)
+VALUES (:customer_email, :full_name, :phone, :last_synced, :status )&#93;&#93;></db:sql>
+									<db:input-parameters ><![CDATA[#[{
+	customer_email: vars.varItem.email,
+	full_name: vars.varItem.first_name,
+	phone: vars.varItem.phone,
+	last_synced: now(),
+	status: 'ACTIVE'		
+}&#93;&#93;&#93;></db:input-parameters>
+								</db:insert>
+							</try>
+							<logger level="INFO" doc:name="Logger -insert" doc:id="d03cc6b4-e626-427f-945a-e3bf28543e5e" message="#[payload = 0&#93;" />
+						</when>
+						<otherwise >
+							<try doc:name="Try" doc:id="9a919629-d13b-48d8-8684-1e8e5657b75a" >
+								<db:update doc:name="Update" doc:id="c36c08ca-f702-4069-9ae5-d0be481c3e90" config-ref="billing"/>
+							</try>
+							<ee:transform doc:name="update" doc:id="bf81f62c-5167-42f6-b53e-2f9d578aac26" >
+								<ee:message >
+									<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+{
+	"res": "update"
+}&#93;&#93;></ee:set-payload>
+								</ee:message>
+							</ee:transform>
+						</otherwise>
+					</choice>
+					<logger level="INFO" doc:name="Logger" doc:id="f5a6c521-57f9-4a4a-a9e5-3493d3dd0ee1" message="#[size&#93;"/>
+				</foreach>
+			</otherwise>
+		</choice>
+		<ee:transform doc:name="Transform Message" doc:id="861983fc-fb39-48f3-9afe-3565774a803d">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+payload&#93;&#93;></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="915d3568-f419-461c-9243-340748921c6b" />
+	</flow> [STUDIO] -->
+	<!-- [STUDIO:"projects_20_2Flow"]<flow name="projects_20_2Flow" doc:id="bd3509c1-1cfb-4461-b579-99a096959ad4" >
+		<http:listener doc:name="Listener" doc:id="33db08c2-0740-44d5-b2b7-43c830cb76c7" config-ref="HTTP_Listener_config" path="/db"/>
+		<db:select doc:name="Select" doc:id="703b2333-d696-4582-8cf9-5a893c48826f" config-ref="crm">
+			<db:sql ><![CDATA[select * from customers&#93;&#93;></db:sql>
+		</db:select>
+		<foreach doc:name="For Each" doc:id="a6358376-a956-48c3-af0c-bce8e256fc61" >
+			<logger level="INFO" doc:name="Logger" doc:id="c11a4605-a1b4-41d9-94a2-f8eb169bb29e" message="#[payload&#93;"/>
+			<db:select doc:name="Select" doc:id="a6296a98-f08c-4674-bd49-4ad3fc9a3e65" config-ref="billing">
+				<db:sql ><![CDATA[select customer_email  from billing_accounts&#93;&#93;></db:sql>
+			</db:select>
+			<logger level="INFO" doc:name="Logger" doc:id="4cf520d1-edff-4c4f-b464-679b5336c5d9" message="#[payload&#93;"/>
+			<db:select doc:name="Select" doc:id="b71db2a5-4a9e-486c-8b34-afcfa84fa624" config-ref="billing">
+				<db:sql ><![CDATA[select count(*) from billing_accounts where customer_email= '#[payload.email&#93;'&#93;&#93;></db:sql>
+			</db:select>
+			<logger level="INFO" doc:name="Logger" doc:id="612c8880-1aa8-4431-8ba9-680e73e38186" message='#[sizeOf(payload."count(*)")&#93;'/>
+			<db:insert doc:name="Insert" doc:id="5c467fad-ddc2-49ba-85ef-136923c29ac7" config-ref="billing">
+			<db:sql><![CDATA[select count(*) from billing_accounts where customer_email = '#[payload.email&#93;'&#93;&#93;></db:sql>
+		</db:insert>
+			<choice doc:name="Choice" doc:id="1d16e02f-2ba7-4f9a-9fc4-071b2c724a20" >
+				<when expression="#[isEmpty(payload)&#93;">
+					<logger level="INFO" doc:name="insert" doc:id="d07cdeb8-b0fb-4b3a-ab24-320b80d1164c" />
+				</when>
+				<otherwise >
+					<logger level="INFO" doc:name="update" doc:id="9d789558-b544-4526-a67b-b462c6dcec9e" message="update"/>
+				</otherwise>
+			</choice>
+		</foreach>
+		<ee:transform doc:name="Transform Message" doc:id="10450179-de13-41c5-8b99-c4a102d6693d" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+payload&#93;&#93;></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</flow> [STUDIO] -->
+	<flow name="projects_20_2Flow" doc:id="00a223a1-7d3e-4f6c-a390-145adb240c35" >
+		<http:listener doc:name="Listener" doc:id="5eeb5850-2066-41af-8064-2da7c6b1bdba" config-ref="HTTP_Listener_config" path="/20-projects/second"/>
+		<db:select doc:name="Select" doc:id="367c1287-6fee-4d6b-8188-df4b9676e0f2" config-ref="billing" target="syncTimePayload">
+			<db:sql ><![CDATA[select * from sync_tracking]]></db:sql>
+		</db:select>
+		<set-variable value="#[vars.syncTimePayload]" doc:name="Set Variable" doc:id="872ee4bf-ac2d-48c6-a6a9-d6106ca6ccd6" variableName="syncTimePayload"/>
+		<set-variable value="#[vars.syncTimePayload[0].last_sync_timestamp]" doc:name="Set Variable" doc:id="d6cf7efb-1dec-4884-9618-0cf6c2ad728c" variableName="syncTime"/>
+		<logger level="INFO" doc:name="Logger" doc:id="614ecf77-472e-4ea0-9ab1-c2444429c752" message="#[vars.syncTime]"/>
+		<db:select doc:name="crm" doc:id="b434cd47-acfc-4f1e-8e98-1e5a9183a78a" config-ref="crm">
+			<db:sql ><![CDATA[select * from customers where updated_at  >  :updated_at]]></db:sql>
+			<db:input-parameters ><![CDATA[#[updated_at: vars.syncTime]]]></db:input-parameters>
+		</db:select>
+		<logger level="INFO" doc:name="Logger" doc:id="b037b116-05aa-4378-926f-33380d2dc3de" message="#[sizeOf(payload)]"/>
+		<choice doc:name="Choice" doc:id="780f8ea9-2198-44a0-83cc-56a7d142546e" >
+			<when expression="#[sizeOf(payload) == 0]">
+				<ee:transform doc:name="Transform Message" doc:id="e5378cc1-29a7-4ef2-abc2-7eddf2e4b279" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"message": "Records not available"
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Transform Message" doc:id="dfa3113e-85ae-4e82-9bd7-a3bab80195e6">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload map (item)-> {
+	"customer_id": item.customer_id,
+	"email": item.email,
+	 "full_name": (item.first_name ++ " "++ item.last_name) as String, 
+	 "phone": item.phone,
+	 "updated_at": item.updated_at	
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+				<set-variable value="#[sizeOf(payload)]" doc:name="Set Variable" doc:id="016953e9-a2cc-4c5b-81a4-543fb638e187" variableName="totalCounts" />
+				<db:bulk-insert doc:name="Bulk insert" doc:id="d37e703f-7449-4323-b9d3-053534e987e6" config-ref="billing">
+			<db:sql><![CDATA[INSERT INTO billing_accounts (customer_email, full_name, phone, last_synced, status) 
+VALUES ( :email, :full_name, :phone, now(), 'ACTIVE')
+ON DUPLICATE KEY UPDATE
+    full_name = VALUES(full_name),
+    phone = VALUES(phone),
+    last_synced = VALUES(last_synced);
+]]></db:sql>
+		</db:bulk-insert>
+				<ee:transform doc:name="Transform Message" doc:id="328d194c-8767-4331-a864-50e0331110d0">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"totalCounts": vars.totalCounts,
+	"totalPoint": sum(payload default []),
+	"inserted_records": (vars.totalCounts * 2)- (sum(payload default [])),
+	"updated_records": sum(payload default []) - vars.totalCounts
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="counts"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"totalCounts": vars.totalCounts,
+	"totalPoint": sum(payload default []),
+	"inserted_records": (vars.totalCounts * 2)- (sum(payload default [])),
+	"updated_records": sum(payload default []) - vars.totalCounts
+		
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+				<logger level="INFO" doc:name="Logger" doc:id="42ff7811-c277-4c28-a62a-6710f1a26389" message="#[payload]" />
+				<db:select doc:name="Select" doc:id="de819ebc-e15e-4c6a-a69b-83553b7e744a" config-ref="billing" target="varOutputPayload">
+			<db:sql><![CDATA[select * from billing_accounts;]]></db:sql>
+		</db:select>
+				<db:update doc:name="Update" doc:id="fe6ea1af-5ccf-4a7d-a73b-9dbc33abecf9" config-ref="billing">
+			<db:sql><![CDATA[update sync_tracking  set last_sync_timestamp = :last_sync_timestamp, last_sync_date= :last_sync_date
+where last_sync_timestamp < :last_sync_timestamp]]></db:sql>
+			<db:input-parameters><![CDATA[#[{
+   last_sync_timestamp: now() as String {format: "yyyy-MM-dd HH-mm-ss"},      
+    last_sync_date: now() as String {format: "yyyy-MM-dd"}
+}]]]></db:input-parameters>
+		</db:update>
+				<ee:transform doc:name="Transform Message" doc:id="a077c675-7c4c-4fe2-9d7d-359ed47e7b14">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var a = vars.varOutputPayload
+---
+ a
+	
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+			</otherwise>
+		</choice>
+	</flow>
+</mule>
